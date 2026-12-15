@@ -5,9 +5,9 @@ export const site = {
   version: '0.9.0',
   build: '+9',
   url: 'https://biagio-scaglia.github.io/Navia/',
-  title: 'Navia – navigatore open source per Android, senza tracciamento',
+  title: 'Navia – navigatore gratis per Android, nato a Bari',
   description:
-    'Navia è un navigatore gratuito e open source per Android basato su OpenStreetMap: percorsi in auto, bici e a piedi con guida vocale in italiano. Nessun account, nessuna pubblicità, nessun tracciamento.',
+    'Navigatore gratuito e open source per Android, nato a Bari: guida vocale in italiano, bus AMTAB e prezzi dei carburanti su OpenStreetMap. Senza account, pubblicità o tracciamento.',
   keywords: [
     'navigatore open source',
     'navigatore Android gratis',
@@ -16,6 +16,11 @@ export const site = {
     'OpenStreetMap Android',
     'navigatore privacy',
     'navigatore Bari',
+    'navigatore per Bari',
+    'navigatore vocale gratis',
+    'navigatore gratis',
+    'app bus Bari',
+    'orari bus AMTAB',
     'guida vocale in italiano',
   ],
   github: 'https://github.com/biagio-scaglia/Navia',
@@ -31,6 +36,7 @@ export const site = {
 
 export const nav = [
   { href: '#funzioni', label: 'Funzioni' },
+  { href: 'bari/', label: 'Bari' },
   { href: 'carburanti/', label: 'Carburanti' },
   { href: '#privacy', label: 'Privacy' },
   { href: 'confronto/', label: 'Confronto' },
@@ -170,7 +176,7 @@ export const features: {
     points: [
       'Navigazione svolta per svolta con istruzioni vocali in italiano, generate sul telefono dalla sintesi vocale di Android.',
       'La guida continua a schermo bloccato o in un’altra app, con la prossima manovra in una notifica; la musica si abbassa mentre parla la voce.',
-      'Bus AMTAB a Bari: fermate sulla mappa, prossimi passaggi anche offline e le linee con i bus in 3D dove li mette l’orario.',
+      'Bus AMTAB a Bari: fermate sulla mappa e prossimi passaggi anche offline. Ogni linea si vede in una direzione alla volta, con le frecce, i capolinea, la fermata più vicina a te e i bus in 3D dove li mette l’orario.',
       'Ricalcolo automatico quando esci dal percorso e la visuale che ti segue.',
       'Senza permesso di posizione scegli la partenza dalla ricerca, dalla mappa o dai preferiti.',
     ],

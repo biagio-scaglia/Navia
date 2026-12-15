@@ -100,9 +100,15 @@ const graph = {
 
     <meta name="theme-color" content="#0B63E5" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Google vuole una favicon quadrata multipla di 48 px: l'ICO ha 16, 32 e 48 px -->
+    <link rel="icon" href={`${base}favicon.ico`} sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href={`${base}favicon-48.png`} sizes="48x48" />
+    <link rel="icon" type="image/png" href={`${base}favicon-96.png`} sizes="96x96" />
+    <link rel="icon" type="image/png" href={`${base}icon-192.png`} sizes="192x192" />
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
-    <link rel="icon" href={`${base}favicon.ico`} sizes="32x32" />
-    <link rel="apple-touch-icon" href={`${base}navia_logo_512.png`} />
+    <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} sizes="180x180" />
+    <meta name="apple-mobile-web-app-title" content={site.name} />
+    <meta name="application-name" content={site.name} />
     <link rel="manifest" href={`${base}manifest.webmanifest`} />
 
     <meta property="og:type" content="website" />

@@ -233,7 +233,7 @@ const description = benzina && gasolio
         <h2 id="domande-titolo" class="h2">Domande sui prezzi</h2>
         <p class="sub">
           In <a href={base}>Navia</a> questi prezzi compaiono nelle schede dei distributori sulla mappa, anche
-          senza connessione.
+          senza connessione.{code === 'BA' && (<> Per i bus AMTAB e le funzioni in città c’è la pagina <a href={`${base}bari/`}>Navia a Bari</a>.</>)}
         </p>
       </div>
       <div class="faq">

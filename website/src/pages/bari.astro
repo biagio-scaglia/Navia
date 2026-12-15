@@ -1,0 +1,261 @@
+---
+/**
+ * La pagina per chi cerca un navigatore a Bari: cosa fa Navia in città, solo con funzioni già
+ * nell'app. Non è un sito di AMTAB e non lo fa credere.
+ */
+import { Image } from 'astro:assets'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import Iconify from '../components/Iconify.astro'
+import FuelTiles from '../components/FuelTiles.astro'
+import { fmtDay, fmtPrice, getFuelReport } from '../data/fuel'
+import { site } from '../data/site'
+import petruzzelli from '../assets/media/bari-teatro-petruzzelli.jpg'
+import stradaCarmine from '../assets/media/bari-bw-2016-10-19-11-55.jpg'
+import torreAMare from '../assets/media/porto-di-torre-a-mare-bari-1.jpg'
+
+const base = import.meta.env.BASE_URL
+const home = new URL(base, Astro.site).href
+const page = new URL(`${base}bari/`, Astro.site).href
+
+const fuel = await getFuelReport()
+const bariFuel = fuel?.provinces.find((r) => r.province.code === 'BA')
+const benzina = bariFuel?.summary.stats['Benzina|self']
+const gasolio = bariFuel?.summary.stats['Gasolio|self']
+
+const uses = [
+  {
+    icon: 'lucide:bus',
+    title: 'Bus AMTAB, anche senza rete',
+    lead: 'Scarichi una volta gli orari di AMTAB e le fermate compaiono sulla mappa.',
+    points: [
+      'Tocchi una fermata e vedi i prossimi passaggi, anche offline.',
+      'Ogni linea si vede in una direzione alla volta, con le frecce, i capolinea e la fermata più vicina a te.',
+      'I bus si muovono in 3D lungo il percorso, dove li mette l’orario programmato.',
+    ],
+  },
+  {
+    icon: 'lucide:navigation',
+    title: 'Guida vocale in italiano',
+    lead: 'In auto, in bici o a piedi, dal Murattiano a Torre a Mare.',
+    points: [
+      'Istruzioni svolta per svolta, con la voce del telefono.',
+      'La guida continua a schermo bloccato, con la prossima manovra in una notifica.',
+      'Se sbagli strada, il percorso si ricalcola da solo.',
+    ],
+  },
+  {
+    icon: 'lucide:fuel',
+    title: 'Il pieno dove costa meno',
+    lead: 'I prezzi ufficiali del Ministero per ogni distributore della provincia.',
+    points: [
+      'Self e servito, con la data in cui il gestore li ha comunicati.',
+      'Anche i distributori che mancano su OpenStreetMap.',
+    ],
+  },
+  {
+    icon: 'lucide:waves',
+    title: 'Mare, fontanelle e farmacie',
+    lead: 'Le categorie che servono in città, dai dati di OpenStreetMap.',
+    points: [
+      'Spiagge, fontanelle, bagni, farmacie, bancomat, ristoranti e altro.',
+      'I luoghi del Sud Italia si scaricano in 3 MB e funzionano offline.',
+      'Scopri: le voci di Wikipedia intorno a te, dal Petruzzelli a Bari Vecchia.',
+    ],
+  },
+] as const
+
+const faq = [
+  {
+    q: 'Esiste un navigatore gratis per Bari?',
+    a: 'Sì: Navia è un navigatore gratuito e open source per Android, nato e provato a Bari. Ha la guida vocale in italiano, i bus AMTAB e i prezzi dei carburanti, senza account, pubblicità o tracciamento.',
+  },
+  {
+    q: 'Navia mostra gli orari dei bus AMTAB?',
+    a: 'Sì. Gli orari programmati si scaricano da AMTAB e restano sul telefono: toccando una fermata vedi i prossimi passaggi anche senza rete, e puoi mostrare una linea sulla mappa con i suoi bus.',
+  },
+  {
+    q: 'I bus sulla mappa sono in tempo reale?',
+    a: 'No. Navia mette i bus dove li prevede l’orario programmato: ritardi e deviazioni non si vedono. Le posizioni in tempo reale sono in studio.',
+  },
+  {
+    q: 'Navia è l’app ufficiale di AMTAB?',
+    a: 'No. Navia è un progetto indipendente e open source che usa gli orari pubblicati da AMTAB. Per abbonamenti, biglietti e avvisi vale il sito di AMTAB.',
+  },
+  {
+    q: 'Dove costa meno la benzina a Bari?',
+    a: benzina
+      ? `Secondo i dati MIMIT del ${fmtDay(fuel!.extracted)}, la benzina self in provincia di Bari costa in media ${fmtPrice(benzina.avg)} €/l. Nella pagina dei carburanti di Bari trovi i distributori più economici, comune per comune.`
+      : 'Nella pagina dei carburanti di Bari trovi i distributori più economici della provincia, comune per comune, dai dati ufficiali del Ministero.',
+  },
+  {
+    q: 'Come si installa Navia?',
+    a: `Navia è in sviluppo (versione ${site.version}) e per ora si compila dal codice sorgente con Flutter. Per sapere quando esce l’APK pubblico, segui il repository su GitHub.`,
+  },
+]
+
+const schema = [
+  {
+    '@type': 'WebPage',
+    '@id': page,
+    url: page,
+    name: 'Navigatore per Bari gratis: bus AMTAB, guida vocale e carburante',
+    inLanguage: 'it-IT',
+    isPartOf: { '@id': `${home}#sito` },
+    about: { '@id': `${home}#app` },
+    contentLocation: {
+      '@type': 'City',
+      name: 'Bari',
+      containedInPlace: { '@type': 'AdministrativeArea', name: 'Puglia' },
+      geo: { '@type': 'GeoCoordinates', latitude: site.bari.lat, longitude: site.bari.lon },
+    },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Navia', item: home },
+      { '@type': 'ListItem', position: 2, name: 'Bari', item: page },
+    ],
+  },
+  {
+    '@type': 'FAQPage',
+    mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+  },
+]
+---
+
+<BaseLayout
+  title="Navigatore per Bari gratis, con bus AMTAB e carburante – Navia"
+  description={`Navia è il navigatore gratis per Android nato a Bari: guida vocale in italiano, fermate e orari dei bus AMTAB anche offline${benzina ? `, benzina self a ${fmtPrice(benzina.avg)} €/l in media` : ''}. Senza account né tracciamento.`}
+  path="/bari/"
+  schema={schema}
+>
+  <header class="night profile-head">
+    <div class="wrap">
+      <nav aria-label="Percorso" class="crumbs">
+        <a href={base}>Navia</a> <span aria-hidden="true">/</span> <span aria-current="page">Bari</span>
+      </nav>
+      <h1 class="fuel-title">Il navigatore per Bari, gratis</h1>
+      <p class="lead">
+        Navia nasce a Bari ed è provato prima di tutto sulle sue strade. Guida vocale in italiano, bus AMTAB con
+        i prossimi passaggi anche offline e i prezzi dei carburanti di oggi. Open source, senza account e senza
+        tracciamento.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href={site.github} rel="noopener" target="_blank">
+          <Iconify name="si:github" size={20} /> Navia su GitHub
+        </a>
+        <a class="btn btn-ghost" href={`${base}carburanti/bari/`}>
+          <Iconify name="lucide:fuel" size={20} /> Carburanti a Bari
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section class="block" aria-labelledby="bari-usi">
+    <div class="wrap">
+      <h2 id="bari-usi" class="h2">Cosa fa Navia a Bari</h2>
+      <p class="sub">Solo funzioni che sono già nell’app.</p>
+      <div class="features">
+        {
+          uses.map((u) => (
+            <article class="feature">
+              <span class="feature-icon"><Iconify name={u.icon} size={26} /></span>
+              <h3>{u.title}</h3>
+              <p class="feature-lead">{u.lead}</p>
+              <ul>
+                {u.points.map((p) => <li>{p}</li>)}
+              </ul>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="block block-tint" aria-labelledby="bari-citta">
+    <div class="wrap bari">
+      <div class="bari-copy">
+        <h2 id="bari-citta" class="h2">Pensato per chi a Bari ci vive</h2>
+        <p>
+          Le categorie parlano la lingua della città: fontanelle d’estate, spiagge da Pane e Pomodoro a Torre a
+          Mare, farmacie aperte. Le fermate AMTAB sono sulla mappa accanto a tutto il resto, e una linea si
+          mostra con un tocco dalla sua fermata.
+        </p>
+        <p>
+          Non c’è un server di Navia: gli orari dei bus e i luoghi scaricati restano sul telefono, e nessuno sa
+          quale fermata guardi o dove stai andando.
+        </p>
+        <p>
+          Il confronto con le altre app è nella pagina <a href={`${base}confronto/`}>Navia e Google Maps a
+          confronto</a>.
+        </p>
+      </div>
+      <div class="mosaic">
+        <Image
+          class="mosaic-a"
+          src={petruzzelli}
+          widths={[480, 800, 1200]}
+          sizes="(min-width: 960px) 34rem, 100vw"
+          alt="Corso Cavour a Bari vista da una finestra del Teatro Petruzzelli"
+          loading="lazy"
+        />
+        <Image
+          class="mosaic-b"
+          src={stradaCarmine}
+          widths={[360, 600, 900]}
+          sizes="(min-width: 960px) 16rem, 50vw"
+          alt="Strada del Carmine, un vicolo di pietra nel borgo antico di Bari"
+          loading="lazy"
+        />
+        <Image
+          class="mosaic-c"
+          src={torreAMare}
+          widths={[360, 600, 900]}
+          sizes="(min-width: 960px) 16rem, 50vw"
+          alt="Il porticciolo di Torre a Mare, a Bari, sull’Adriatico"
+          loading="lazy"
+        />
+      </div>
+    </div>
+  </section>
+
+  {
+    fuel && bariFuel && benzina && gasolio && (
+      <section class="block" aria-labelledby="bari-pieno">
+        <div class="wrap">
+          <h2 id="bari-pieno" class="h2">Quanto costa il pieno a Bari oggi</h2>
+          <p class="sub">
+            Medie in provincia di Bari dai dati MIMIT del {fmtDay(fuel.extracted)}, confrontate con l’Italia.
+          </p>
+          <FuelTiles summary={bariFuel.summary} compare={fuel.national} />
+          <p class="bari-fuel-links">
+            <a href={`${base}carburanti/bari/`}>
+              <Iconify name="lucide:fuel" size={18} /> I distributori più economici in provincia di Bari
+            </a>
+          </p>
+        </div>
+      </section>
+    )
+  }
+
+  <section class="block block-tint" aria-labelledby="bari-domande">
+    <div class="wrap split">
+      <div class="split-head">
+        <h2 id="bari-domande" class="h2">Domande su Navia a Bari</h2>
+        <p class="sub">
+          Qualcosa non torna in città? Segnalalo su <a href={`${site.github}/issues`} rel="noopener" target="_blank">GitHub</a>.
+        </p>
+      </div>
+      <div class="faq">
+        {
+          faq.map((item, i) => (
+            <details open={i === 0}>
+              <summary><h3>{item.q}</h3></summary>
+              <p>{item.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</BaseLayout>

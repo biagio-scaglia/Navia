@@ -1,13 +1,19 @@
 {
-  "name": "Navia – navigatore open source",
+  "name": "Navia – navigatore gratis e open source per Android",
   "short_name": "Navia",
+  "description": "Navigatore gratuito per Android su OpenStreetMap, nato a Bari: guida vocale in italiano, bus AMTAB e prezzi dei carburanti, senza tracciamento.",
   "lang": "it",
+  "id": "/Navia/",
   "start_url": "/Navia/",
+  "scope": "/Navia/",
   "display": "browser",
   "background_color": "#F5F8FC",
   "theme_color": "#0B63E5",
   "icons": [
     { "src": "/Navia/navia_logo.svg", "type": "image/svg+xml", "sizes": "any" },
-    { "src": "/Navia/navia_logo_512.png", "type": "image/png", "sizes": "512x512" }
+    { "src": "/Navia/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/Navia/navia_logo_512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/Navia/icon-maskable-192.png", "type": "image/png", "sizes": "192x192", "purpose": "maskable" },
+    { "src": "/Navia/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
   ]
 }

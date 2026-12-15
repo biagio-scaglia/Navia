@@ -18,6 +18,7 @@ ${site.name} è un'app Android open source (licenza ${site.license}) per la navi
 ## Pagine
 
 - [Navia](${url('')}): funzioni, privacy, domande frequenti e informazioni per chi sviluppa
+- [Navia a Bari](${url('bari/')}): bus AMTAB anche offline, guida vocale in italiano e prezzi dei carburanti in città
 - [Confronto tra navigatori](${url('confronto/')}): Navia, Google Maps, Organic Maps e OsmAnd
 - [Prezzi dei carburanti](${url('carburanti/')}): medie di oggi in Italia e nelle 107 province, dai dati MIMIT
 - [Informativa sulla privacy](${url('privacy/')}): quali dati tratta l'app e quali servizi ricevono cosa
