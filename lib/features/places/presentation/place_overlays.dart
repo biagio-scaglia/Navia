@@ -40,6 +40,12 @@ final mapPlacesProvider = Provider<List<MapPlace>>((ref) {
             .where((stop) => viewport.bounds.containsPoint(stop.point))
             .take(_maxTransitStops)
             .toList();
+  // The stops of the shown line are drawn at every zoom, in running order.
+  final lineStops = ref.watch(shownLineProvider)?.stops ?? const [];
+  final onLine = {for (final stop in lineStops) stop.index};
+  // A stop called at twice, such as the end of a circular line, is drawn
+  // once, as it is first met.
+  final drawn = <int>{};
   final folderColors = {
     for (final folder in ref.watch(favoriteFoldersProvider))
       folder.id: folder.colorIndex,
@@ -59,13 +65,30 @@ final mapPlacesProvider = Provider<List<MapPlace>>((ref) {
   };
   return [
     for (final stop in stops)
-      MapPlace(
-        key: '$transitStopKeyPrefix${stop.index}',
-        point: stop.point,
-        imageId: TransitMarker.imageId,
-        color: TransitMarker.color,
-        column: false,
-      ),
+      if (!onLine.contains(stop.index))
+        MapPlace(
+          key: '$transitStopKeyPrefix${stop.index}',
+          point: stop.point,
+          imageId: TransitMarker.imageId,
+          color: TransitMarker.color,
+          column: false,
+        ),
+    for (final (i, stop) in lineStops.indexed)
+      if (drawn.add(stop.index))
+        MapPlace(
+          key: '$transitStopKeyPrefix${stop.index}',
+          point: stop.point,
+          imageId: i == 0
+              ? TransitMarker.lineStartImage
+              : i == lineStops.length - 1
+              ? TransitMarker.lineEndImage
+              : TransitMarker.lineStopImage,
+          color: TransitMarker.color,
+          name: stop.name,
+          // The two ends stand out and keep their names from afar.
+          selected: i == 0 || i == lineStops.length - 1,
+          column: false,
+        ),
     if (category != null)
       for (final place in places)
         if (favoriteKeys.containsKey(place.ref.key))

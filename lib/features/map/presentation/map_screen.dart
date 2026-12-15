@@ -36,6 +36,7 @@ import '../../places/presentation/widgets/place_category_bar.dart';
 import '../../reach/reach.dart';
 import '../../search/data/photon_geocoding_repository.dart';
 import '../../search/presentation/search_screen.dart';
+import '../../transit/domain/transit.dart';
 import '../../transit/presentation/transit_controller.dart';
 import '../../transit/presentation/transit_line_banner.dart';
 import '../domain/map_overlays.dart';
@@ -64,7 +65,11 @@ class MapScreen extends ConsumerStatefulWidget {
 class _MapScreenState extends ConsumerState<MapScreen> {
   static const _edge = NaviaSpacing.lg;
 
+  /// Margin past the end of a panel's resize animation.
+  static const _settle = Duration(milliseconds: 50);
+
   final _sheetKey = GlobalKey();
+  final _lineBannerKey = GlobalKey();
   NaviaMapController? _map;
   late final AppLifecycleListener _lifecycle;
 
@@ -239,13 +244,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       final stops = ref.read(transitDataProvider).value?.stops ?? const [];
       final stop = stops.where((s) => s.index == index).firstOrNull;
       if (stop != null) {
-        _navigation.select(
-          PointWaypoint(
-            stop.point,
-            label: stop.name,
-            category: AppStrings.amtabStop,
-          ),
-        );
+        _selectStop(stop);
         return;
       }
     }
@@ -269,6 +268,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _navigation.select(
       PointWaypoint(poi.point, label: poi.name, description: poi.category),
     );
+  }
+
+  void _selectStop(TransitStop stop) => _navigation.select(
+    PointWaypoint(stop.point, label: stop.name, category: AppStrings.amtabStop),
+  );
+
+  void _focusStop(TransitStop stop) {
+    _selectStop(stop);
+    unawaited(_map?.moveTo(stop.point, zoom: AppConfig.userLocationZoom));
   }
 
   void _selectFavorite(Favorite favorite) {
@@ -300,20 +308,48 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     unawaited(_navigation.selectPoint(point));
   }
 
-  /// Frames [geometry] in the part of the map not covered by overlays.
-  void _fitRoute(List<GeoPoint> geometry) {
+  /// Frames a line and, when it is close, the user, once the stop card has
+  /// shrunk: its height decides how much of the map is free.
+  void _fitLine(ShownLine line) {
+    Future<void>.delayed(NaviaDurations.medium + _settle, () {
+      if (!mounted || ref.read(guidanceProvider).active) return;
+      final me = ref.read(locationControllerProvider).position?.point;
+      final banner =
+          _lineBannerKey.currentContext?.findRenderObject() as RenderBox?;
+      _fitRoute(
+        [...line.shape, if (me != null && line.nearestTo(me) != null) me],
+        // Clear of the banner, the attribution and the end's name.
+        top: banner == null || !banner.hasSize
+            ? null
+            : banner.localToGlobal(Offset(0, banner.size.height)).dy + 72,
+      );
+    });
+  }
+
+  /// Frames [geometry] in the part of the map not covered by overlays, below
+  /// [top] when the top bar is not all there is above it.
+  void _fitRoute(List<GeoPoint> geometry, {double? top}) {
     final map = _map;
     if (map == null || geometry.isEmpty) return;
     final safe = MediaQuery.paddingOf(context);
     final sheetHeight = _sheetKey.currentContext?.size?.height ?? 0;
     // Keeps the route clear of the control column on the right.
     const controls = _edge + NaviaSizes.mapControl + _edge;
+    final defaultTop = safe.top + MapTopBar.height + 48;
+    var above = top ?? defaultTop;
+    // On a short screen the panels can leave too little map: the banner's
+    // margin gives way first, down to the top bar's.
+    final height = MediaQuery.sizeOf(context).height;
+    const minFree = 120.0;
+    if (above + sheetHeight + 40 > height - minFree) {
+      above = math.max(defaultTop, height - minFree - sheetHeight - 40);
+    }
     unawaited(
       map.fitBounds(
         geometry,
         padding: EdgeInsets.fromLTRB(
           safe.left + 40,
-          safe.top + MapTopBar.height + 48,
+          above,
           safe.right + controls,
           sheetHeight + 40,
         ),
@@ -338,18 +374,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       );
   }
 
-  /// The shown AMTAB line, in its color.
+  /// The shown AMTAB line in its direction, in its color.
   List<MapLine> _transitLines() {
-    final route = ref.read(transitLineProvider);
-    if (route == null) return const [];
-    final schedule = ref.read(shownLineScheduleProvider);
-    final routes = ref.read(transitDataProvider).value?.routes ?? const [];
-    if (schedule == null) return const [];
-    final color = TransitMarker.lineColor(
-      routes.where((r) => r.index == route).firstOrNull?.color,
-    );
+    final line = ref.read(shownLineProvider);
+    if (line == null) return const [];
     return [
-      for (final shape in schedule.shapes) MapLine(points: shape, color: color),
+      MapLine(
+        points: line.shape,
+        color: TransitMarker.lineColor(line.route.color),
+      ),
     ];
   }
 
@@ -375,17 +408,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     ref.listen(guidanceProvider.select((g) => g.active), (_, active) {
       if (!active && _hidden) _location.pause();
     });
-    ref.listen(transitLineProvider, (_, route) {
+    // The line appears once its shapes are read, framed whole, and again
+    // when another line or direction replaces it.
+    ref.listen(shownLineProvider, (previous, line) {
       unawaited(_map?.showLines(_transitLines()));
-    });
-    ref.listen(transitDataProvider, (_, _) {
-      unawaited(_map?.showLines(_transitLines()));
-    });
-    // The line appears once its shapes are read, framed whole.
-    ref.listen(shownLineScheduleProvider, (_, schedule) {
-      unawaited(_map?.showLines(_transitLines()));
-      final shapes = schedule?.shapes ?? const [];
-      if (shapes.isNotEmpty) _fitRoute([for (final s in shapes) ...s]);
+      if (line != null &&
+          (line.route.index != previous?.route.index ||
+              line.directionIndex != previous?.directionIndex)) {
+        _fitLine(line);
+      }
     });
     ref.listen(transitVehiclesProvider, (_, _) {
       unawaited(_map?.showVehicles(_transitVehicles()));
@@ -476,6 +507,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               Positioned.fill(
                 child: _MapOverlays(
                   sheetKey: _sheetKey,
+                  lineBannerKey: _lineBannerKey,
+                  onFocusStop: _focusStop,
                   onOpenSearch: _openSearch,
                   onLocationPressed: _onLocationPressed,
                   onOpenFavorites: _openFavorites,
@@ -634,6 +667,8 @@ class _MapStatusLayer extends ConsumerWidget {
 class _MapOverlays extends ConsumerWidget {
   const _MapOverlays({
     required this.sheetKey,
+    required this.lineBannerKey,
+    required this.onFocusStop,
     required this.onOpenSearch,
     required this.onLocationPressed,
     required this.onOpenFavorites,
@@ -646,6 +681,8 @@ class _MapOverlays extends ConsumerWidget {
   final Future<GeoPoint?> Function() mapCenter;
   final ValueChanged<NearbyArticle> onFocusArticle;
   final GlobalKey sheetKey;
+  final GlobalKey lineBannerKey;
+  final ValueChanged<TransitStop> onFocusStop;
   final VoidCallback onOpenSearch;
   final VoidCallback onLocationPressed;
   final VoidCallback onOpenFavorites;
@@ -662,6 +699,11 @@ class _MapOverlays extends ConsumerWidget {
     );
     final source = ref.watch(mapStyleSourceProvider);
     final guiding = ref.watch(guidanceProvider.select((s) => s.active));
+    final lineShown = ref.watch(transitLineProvider.select((l) => l != null));
+    // A shown line takes the place of the categories, unless one is in use.
+    final showCategories =
+        !lineShown ||
+        ref.watch(placeDiscoveryProvider.select((s) => s.category != null));
 
     final safe = MediaQuery.paddingOf(context);
     const edge = NaviaSpacing.lg;
@@ -695,18 +737,19 @@ class _MapOverlays extends ConsumerWidget {
             ),
           ),
           if (mapReady && !guiding) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: NaviaSpacing.md),
-              child: PlaceCategoryBar(
-                padding: EdgeInsets.only(
-                  left: edge + safe.left,
-                  right: edge + safe.right,
+            if (showCategories)
+              Padding(
+                padding: const EdgeInsets.only(top: NaviaSpacing.md),
+                child: PlaceCategoryBar(
+                  padding: EdgeInsets.only(
+                    left: edge + safe.left,
+                    right: edge + safe.right,
+                  ),
                 ),
               ),
-            ),
             // A shown line stays, with its own close button, while the user
             // taps around the map.
-            if (ref.watch(transitLineProvider) != null)
+            if (lineShown)
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   edge + safe.left,
@@ -719,7 +762,10 @@ class _MapOverlays extends ConsumerWidget {
                     constraints: const BoxConstraints(
                       maxWidth: NaviaSizes.panelMaxWidth,
                     ),
-                    child: const TransitLineBanner(),
+                    child: TransitLineBanner(
+                      key: lineBannerKey,
+                      onStop: onFocusStop,
+                    ),
                   ),
                 ),
               ),

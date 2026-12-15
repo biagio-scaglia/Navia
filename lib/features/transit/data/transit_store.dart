@@ -227,6 +227,10 @@ class TransitStore {
     final shapes = json['shapes'];
     final trips = json['trips'];
     if (shapes is! List || trips is! List) return null;
+    final patterns = [
+      for (final pattern in json['patterns'] as List? ?? const [])
+        (pattern as List).whereType<int>().toList(),
+    ];
     return RouteSchedule(
       shapes: [
         for (final shape in shapes)
@@ -245,6 +249,7 @@ class TransitStore {
             final String headsign,
             final List<Object?> times,
             final List<Object?> distances,
+            ...,
           ])
             if (times.length == distances.length && times.length >= 2)
               RouteTrip(
@@ -253,6 +258,11 @@ class TransitStore {
                 headsign: headsign,
                 times: times.whereType<int>().toList(),
                 distances: distances.whereType<int>().toList(),
+                stops: switch (trip.length > 5 ? trip[5] : null) {
+                  final int pattern when pattern < patterns.length =>
+                    patterns[pattern],
+                  _ => const [],
+                },
               ),
       ],
     );

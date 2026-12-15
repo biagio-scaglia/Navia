@@ -78,6 +78,12 @@ void main() {
     expect(find.text('PROSSIMI BUS · PICCINNI, TEATRO'), findsOneWidget);
     expect(find.text('Stazione'), findsWidgets);
 
+    // A line's badge is as wide as its number, not as the card.
+    expect(
+      tester.getSize(find.byTooltip('Mostra la linea 02/')).width,
+      lessThan(120),
+    );
+
     await tester.tap(find.byTooltip('Mostra la linea 02/'));
     // The line's shapes are read from storage.
     for (var i = 0; i < 500; i++) {
@@ -89,14 +95,29 @@ void main() {
     }
     expect(container.read(transitLineProvider), 0);
     expect(container.read(shownLineScheduleProvider)?.shapes, hasLength(1));
-    expect(find.text('Nascondi linea'), findsOneWidget);
 
-    // The line has its own banner, which alone can hide it.
-    expect(find.text('Piscine - S.Anna'), findsOneWidget);
+    // It opens on the direction of the stop, from one terminus to the other.
+    final line = container.read(shownLineProvider)!;
+    expect(line.direction.headsign, 'Stazione');
+    expect(line.stops.map((s) => s.name), ['Piccinni, Teatro', 'Stazione']);
+    expect(line.directionCount, 1);
+
+    // The line has its own banner, which alone can hide it. One direction
+    // has nothing to swap, and the user's position is not known yet.
+    expect(find.text('Verso Stazione'), findsOneWidget);
     expect(find.textContaining('in servizio'), findsOneWidget);
+    expect(find.textContaining('da Piccinni, Teatro'), findsOneWidget);
+    expect(find.byTooltip('Inverti direzione'), findsNothing);
+
+    await tester.tap(find.text('Trova la fermata più vicina a me'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.textContaining('Più vicina a te: '), findsOneWidget);
+
     await tester.tap(find.byTooltip('Nascondi linea'));
     await tester.pump();
     expect(container.read(transitLineProvider), isNull);
-    expect(find.text('Piscine - S.Anna'), findsNothing);
+    expect(find.text('Verso Stazione'), findsNothing);
   });
 }

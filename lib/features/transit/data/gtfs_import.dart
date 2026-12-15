@@ -98,9 +98,10 @@ class GtfsImportResult {
 /// - `services.json`: the [ServiceDays] of each service;
 /// - `stops/<i>.json`: departures from stop `i`, as
 ///   `[seconds after midnight, route, headsign, service]`, sorted;
-/// - `routes/<i>.json`: route `i` with its shapes (`[[lat, lon], …]`) and
-///   trips, as `[service, shape, headsign, [seconds], [meters along the
-///   shape]]`, one value per stop.
+/// - `routes/<i>.json`: route `i` with its shapes (`[[lat, lon], …]`), its
+///   patterns (the stops of a trip, as `[stop indexes]`) and trips, as
+///   `[service, shape, headsign, [seconds], [meters along the shape],
+///   pattern]`, one second and meter value per stop.
 ///
 /// Times past midnight stay above 86400, as in GTFS.
 abstract final class GtfsImport {
@@ -226,6 +227,11 @@ abstract final class GtfsImport {
       routes.length,
       (_) => <List<List<double>>>[],
     );
+    final routePatterns = List.generate(routes.length, (_) => <String, int>{});
+    final routePatternStops = List.generate(
+      routes.length,
+      (_) => <List<int>>[],
+    );
     final routeTrips = List.generate(routes.length, (_) => <List<Object>>[]);
     final stopDepartures = List.generate(stops.length, (_) => <List<Object>>[]);
     final stopRoutes = List.generate(stops.length, (_) => <int>{});
@@ -272,12 +278,22 @@ abstract final class GtfsImport {
         ]),
       );
 
+      final patterns = routePatternStops[trip.route];
+      final pattern = routePatterns[trip.route].putIfAbsent(
+        stopIds.join(','),
+        () {
+          patterns.add(stopIds);
+          return patterns.length - 1;
+        },
+      );
+
       routeTrips[trip.route].add([
         trip.service,
         shape,
         trip.headsign,
         [for (final c in calls) c.$2],
         distances,
+        pattern,
       ]);
       // The last stop is an arrival: nobody boards there.
       for (final c in calls.take(calls.length - 1)) {
@@ -332,7 +348,11 @@ abstract final class GtfsImport {
     }
     for (final (i, trips) in routeTrips.indexed) {
       if (trips.isEmpty) continue;
-      write('routes/$i.json', {'shapes': routeShapeLines[i], 'trips': trips});
+      write('routes/$i.json', {
+        'shapes': routeShapeLines[i],
+        'patterns': routePatternStops[i],
+        'trips': trips,
+      });
     }
 
     return GtfsImportResult(

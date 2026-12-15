@@ -160,6 +160,20 @@ class MapLibreNaviaMapController implements NaviaMapController {
     );
     _imagesInStyle.clear();
     await _addMissingImages();
+    // Arrows along the line show which way the buses run.
+    await _controller.addSymbolLayer(
+      _linesSource,
+      'navia-lines-arrows',
+      const SymbolLayerProperties(
+        symbolPlacement: 'line',
+        symbolSpacing: 110,
+        iconImage: MapLine.arrowImageId,
+        iconSize: 0.42,
+        iconAllowOverlap: true,
+        iconIgnorePlacement: true,
+      ),
+      enableInteraction: false,
+    );
     await _controller.addGeoJsonSource(
       _placeColumnsSource,
       MapOverlayGeoJson.placeColumns(_places),
@@ -215,10 +229,17 @@ class MapLibreNaviaMapController implements NaviaMapController {
         // which keeps dense areas readable.
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
+        // From afar only the selected places are named, such as the two
+        // ends of a bus line.
         textField: [
           'step',
           ['zoom'],
-          '',
+          [
+            'case',
+            ['get', 'selected'],
+            ['get', 'name'],
+            '',
+          ],
           14.5,
           ['get', 'name'],
         ],
@@ -324,7 +345,7 @@ class MapLibreNaviaMapController implements NaviaMapController {
       _vehiclePointsSource,
       'navia-vehicle-points',
       CircleLayerProperties(
-        circleRadius: 6,
+        circleRadius: 8,
         circleColor: ['get', 'color'],
         circleStrokeWidth: 2.5,
         circleStrokeColor: _hex(style.markerStroke),

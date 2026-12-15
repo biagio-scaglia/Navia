@@ -90,11 +90,15 @@ class TransitController extends Notifier<TransitState> {
     }
   }
 
-  /// Refreshes installed timetables older than [refreshAfter].
+  /// Refreshes installed timetables older than [refreshAfter] or stored in
+  /// an older format.
   Future<void> refreshIfStale() async {
     final info = state.info;
     if (info == null) return;
-    if (DateTime.now().difference(info.downloaded) < refreshAfter) return;
+    if (info.format >= TransitInfo.currentFormat &&
+        DateTime.now().difference(info.downloaded) < refreshAfter) {
+      return;
+    }
     await download(quiet: true);
   }
 
@@ -221,7 +225,12 @@ class TransitLine extends Notifier<int?> {
   @override
   int? build() => null;
 
-  void show(int route) => state = route;
+  /// Shows [route]. Coming [from] a stop, it opens on the direction that
+  /// serves that stop.
+  void show(int route, {int? from}) {
+    ref.read(transitDirectionProvider.notifier).startFrom(from);
+    state = route;
+  }
 
   void hide() => state = null;
 }
@@ -230,7 +239,90 @@ final transitLineProvider = NotifierProvider<TransitLine, int?>(
   TransitLine.new,
 );
 
-/// The buses of the shown line, where the timetable puts them, updated
+/// Which direction of the shown line to draw: the one the user chose, or
+/// else the one serving the stop the line was opened [from].
+class TransitDirection extends Notifier<({int? from, int? chosen})> {
+  @override
+  ({int? from, int? chosen}) build() => (from: null, chosen: null);
+
+  void startFrom(int? from) => state = (from: from, chosen: null);
+
+  void choose(int direction) => state = (from: state.from, chosen: direction);
+}
+
+final transitDirectionProvider =
+    NotifierProvider<TransitDirection, ({int? from, int? chosen})>(
+      TransitDirection.new,
+    );
+
+/// The shown line in one direction, ready to be drawn.
+@immutable
+class ShownLine {
+  const ShownLine({
+    required this.route,
+    required this.direction,
+    required this.directionIndex,
+    required this.directionCount,
+    required this.shape,
+    required this.stops,
+  });
+
+  /// Stops farther than this from the user are not worth suggesting.
+  static const nearMeters = 3000.0;
+
+  final TransitRoute route;
+  final LineDirection direction;
+  final int directionIndex;
+  final int directionCount;
+  final List<GeoPoint> shape;
+
+  /// The stops in running order, from the first to the last terminus.
+  final List<TransitStop> stops;
+
+  /// The stop closest to [point] within [nearMeters], with its distance.
+  ({TransitStop stop, double meters})? nearestTo(GeoPoint point) {
+    ({TransitStop stop, double meters})? best;
+    for (final stop in stops) {
+      final meters = stop.point.distanceTo(point);
+      if (meters <= nearMeters && (best == null || meters < best.meters)) {
+        best = (stop: stop, meters: meters);
+      }
+    }
+    return best;
+  }
+}
+
+/// The shown line once its shapes are read; null when there is none.
+final shownLineProvider = Provider<ShownLine?>((ref) {
+  final schedule = ref.watch(shownLineScheduleProvider);
+  final data = ref.watch(transitDataProvider).value;
+  final routeIndex = ref.watch(transitLineProvider);
+  final route = data?.routes.where((r) => r.index == routeIndex).firstOrNull;
+  if (schedule == null || data == null || route == null) return null;
+  final directions = TransitSchedule.directions(schedule);
+  if (directions.isEmpty) return null;
+  final byIndex = {for (final stop in data.stops) stop.index: stop};
+  final stops = [
+    for (final d in directions) [for (final i in d.stops) ?byIndex[i]],
+  ];
+  final (:from, :chosen) = ref.watch(transitDirectionProvider);
+  // A stop's own direction is the one that does not end there.
+  final serving = stops.indexWhere((line) {
+    final at = line.indexWhere((s) => s.index == from);
+    return at >= 0 && at < line.length - 1;
+  });
+  final index = (chosen ?? (serving < 0 ? 0 : serving)) % directions.length;
+  return ShownLine(
+    route: route,
+    direction: directions[index],
+    directionIndex: index,
+    directionCount: directions.length,
+    shape: schedule.shapes[directions[index].shape],
+    stops: stops[index],
+  );
+});
+
+/// The buses of the shown direction, where the timetable puts them, updated
 /// every few seconds while a line is shown.
 class TransitVehicles extends Notifier<List<TransitVehicle>> {
   static const interval = Duration(seconds: 3);
@@ -244,14 +336,20 @@ class TransitVehicles extends Notifier<List<TransitVehicle>> {
         ? null
         : ref.watch(routeScheduleProvider(route)).value;
     final services = ref.watch(transitDataProvider).value?.services;
+    final headsign = ref.watch(
+      shownLineProvider.select((line) => line?.direction.headsign),
+    );
     _timer?.cancel();
     ref.onDispose(() => _timer?.cancel());
     if (schedule == null || services == null) return const [];
-    List<TransitVehicle> compute() => TransitSchedule.vehicles(
-      schedule,
-      services: services,
-      now: DateTime.now(),
-    );
+    List<TransitVehicle> compute() => [
+      for (final vehicle in TransitSchedule.vehicles(
+        schedule,
+        services: services,
+        now: DateTime.now(),
+      ))
+        if (vehicle.headsign == headsign) vehicle,
+    ];
     _timer = Timer.periodic(interval, (_) {
       if (ref.mounted) state = compute();
     });

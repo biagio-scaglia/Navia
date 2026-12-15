@@ -116,6 +116,10 @@ class MapPlace {
 class MapLine {
   const MapLine({required this.points, required this.color});
 
+  /// Image of the arrows along the line, pointing east when unrotated.
+  /// Registered with [NaviaMapController.setPlaceImages].
+  static const arrowImageId = 'navia-line-arrow';
+
   final List<GeoPoint> points;
   final Color color;
 }

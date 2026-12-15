@@ -17,16 +17,45 @@ import '../domain/transit.dart';
 import 'transit_controller.dart';
 import 'transit_screen.dart';
 
+/// The day of [time] as said from [now]: null today, then `domani` or the
+/// date.
+String? dayFrom(DateTime time, DateTime now) {
+  final days = DateTime.utc(
+    time.year,
+    time.month,
+    time.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  return switch (days) {
+    <= 0 => null,
+    1 => AppStrings.tomorrow,
+    _ => AppStrings.onDate(formatShortDate(time)),
+  };
+}
+
+/// Whether a selection's [category] says it is a bus stop.
+bool isBusStopCategory(String? category) =>
+    category == AppStrings.amtabStop ||
+    (category?.startsWith('Fermata autobus') ?? false);
+
 /// Next AMTAB buses at the stop at [point], with its lines, which can be
 /// shown on the map with their buses. Draws nothing away from a stop.
 class TransitStopSection extends ConsumerStatefulWidget {
-  const TransitStopSection({super.key, required this.point, this.category});
+  const TransitStopSection({
+    super.key,
+    required this.point,
+    this.category,
+    this.compact = false,
+  });
 
   final GeoPoint point;
 
   /// Category of the selection, which tells a bus stop before timetables
   /// are downloaded.
   final String? category;
+
+  /// Only the next buses of the shown line and one row of lines, to leave
+  /// the map to the line.
+  final bool compact;
 
   @override
   ConsumerState<TransitStopSection> createState() => _TransitStopSectionState();
@@ -69,10 +98,9 @@ class _TransitStopSectionState extends ConsumerState<TransitStopSection> {
     );
 
     if (info == null) {
-      final busStop =
-          widget.category == AppStrings.amtabStop ||
-          (widget.category?.startsWith('Fermata autobus') ?? false);
-      if (!busStop || !_inBari(widget.point)) return const SizedBox.shrink();
+      if (!isBusStopCategory(widget.category) || !_inBari(widget.point)) {
+        return const SizedBox.shrink();
+      }
       return _Box(
         children: [
           Row(
@@ -107,6 +135,8 @@ class _TransitStopSectionState extends ConsumerState<TransitStopSection> {
             services: data.services,
             routes: data.routes,
             now: now,
+            // The compact card picks the shown line's buses among all of them.
+            limit: widget.compact ? 1000 : 5,
           );
     final next = raw == null || departures.isNotEmpty
         ? null
@@ -119,17 +149,52 @@ class _TransitStopSectionState extends ConsumerState<TransitStopSection> {
     final lines = data.routesAt(stop);
     final shownLine = ref.watch(transitLineProvider);
     final shown = lines.where((r) => r.index == shownLine).firstOrNull;
+    final compact = widget.compact;
+    final listed = compact && shown != null
+        ? departures.where((d) => d.route == shown.name).take(2).toList()
+        : departures.take(5).toList();
+    final notYet = info.startsAfter(now);
+    final lead = notYet
+        ? AppStrings.amtabNotYet(formatShortDate(info.validFrom))
+        : AppStrings.noBusSoon;
+    final String? empty = raw == null || listed.isNotEmpty
+        ? null
+        : next != null
+        ? '$lead ${AppStrings.nextBusLater(next.route, formatClockTime(next.time), day: dayFrom(next.time, now))}'
+        : departures.isNotEmpty
+        ? AppStrings.noBusSoon
+        : notYet
+        ? lead
+        : AppStrings.noBusService;
+
+    final chips = [
+      for (final line in lines)
+        TransitLineBadge(
+          name: line.name,
+          rgb: line.color,
+          selected: line.index == shownLine,
+          tooltip: AppStrings.showLine(line.name),
+          onTap: () {
+            final notifier = ref.read(transitLineProvider.notifier);
+            line.index == shownLine
+                ? notifier.hide()
+                : notifier.show(line.index, from: stop.index);
+          },
+        ),
+    ];
 
     return _Box(
       children: [
-        Text(
-          '${AppStrings.nextBuses} · ${stop.name.toUpperCase()}',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w700,
+        if (!compact) ...[
+          Text(
+            '${AppStrings.nextBuses} · ${stop.name.toUpperCase()}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(height: NaviaSpacing.xs),
+          const SizedBox(height: NaviaSpacing.xs),
+        ],
         if (info.expiredOn(now))
           Text(
             AppStrings.amtabExpired(formatShortDate(info.validUntil)),
@@ -137,15 +202,8 @@ class _TransitStopSectionState extends ConsumerState<TransitStopSection> {
               color: theme.colorScheme.error,
             ),
           ),
-        if (raw != null && departures.isEmpty)
-          Text(
-            next == null
-                ? AppStrings.noBusService
-                : '${AppStrings.noBusSoon} '
-                      '${AppStrings.nextBusLater(next.route, formatClockTime(next.time))}',
-            style: theme.textTheme.bodyMedium,
-          ),
-        for (final departure in departures)
+        if (empty != null) Text(empty, style: theme.textTheme.bodyMedium),
+        for (final departure in listed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
@@ -171,55 +229,35 @@ class _TransitStopSectionState extends ConsumerState<TransitStopSection> {
               ],
             ),
           ),
-        if (lines.isNotEmpty) ...[
+        if (lines.isNotEmpty && compact)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: NaviaSpacing.xs, children: chips),
+          ),
+        if (lines.isNotEmpty && !compact) ...[
           const SizedBox(height: NaviaSpacing.sm),
           Text(AppStrings.busLines, style: muted),
           const SizedBox(height: NaviaSpacing.xs),
           Wrap(
             spacing: NaviaSpacing.xs,
             runSpacing: NaviaSpacing.xs,
-            children: [
-              for (final line in lines)
-                TransitLineBadge(
-                  name: line.name,
-                  rgb: line.color,
-                  selected: line.index == shownLine,
-                  tooltip: AppStrings.showLine(line.name),
-                  onTap: () {
-                    final notifier = ref.read(transitLineProvider.notifier);
-                    line.index == shownLine
-                        ? notifier.hide()
-                        : notifier.show(line.index);
-                  },
-                ),
-            ],
+            children: chips,
           ),
         ],
-        if (shown != null) ...[
+        if (!compact) ...[
           const SizedBox(height: NaviaSpacing.xs),
-          Row(
-            children: [
-              Expanded(
-                child: Text(AppStrings.lineShown(shown.name), style: muted),
-              ),
-              TextButton(
-                onPressed: ref.read(transitLineProvider.notifier).hide,
-                child: const Text(AppStrings.hideLine),
-              ),
-            ],
+          Text(AppStrings.amtabSource, style: muted),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () =>
+                  openExternalLink(context, AppConfig.amtabWebsite),
+              icon: const NaviaIcon(NaviaIcons.externalLink, size: 18),
+              label: const Text(AppStrings.allTimetables),
+            ),
           ),
         ],
-        const SizedBox(height: NaviaSpacing.xs),
-        Text(AppStrings.amtabSource, style: muted),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            onPressed: () => openExternalLink(context, AppConfig.amtabWebsite),
-            icon: const NaviaIcon(NaviaIcons.externalLink, size: 18),
-            label: const Text(AppStrings.allTimetables),
-          ),
-        ),
       ],
     );
   }
@@ -283,7 +321,6 @@ class TransitLineBadge extends StatelessWidget {
     final badge = Container(
       constraints: const BoxConstraints(minWidth: 40, minHeight: 28),
       padding: const EdgeInsets.symmetric(horizontal: NaviaSpacing.sm),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: selected || onTap == null
             ? color
@@ -291,11 +328,16 @@ class TransitLineBadge extends StatelessWidget {
         borderRadius: NaviaRadii.smAll,
         border: Border.all(color: color, width: 1.5),
       ),
-      child: Text(
-        name,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-          color: selected || onTap == null ? onColor : null,
+      // Sized by its text: a plain alignment would fill the row in a Wrap.
+      child: Align(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          name,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: selected || onTap == null ? onColor : null,
+          ),
         ),
       ),
     );

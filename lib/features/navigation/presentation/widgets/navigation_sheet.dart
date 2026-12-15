@@ -21,6 +21,7 @@ import '../../../places/presentation/widgets/place_article.dart';
 import '../../../places/presentation/widgets/place_details.dart';
 import '../../../search/data/photon_geocoding_repository.dart';
 import '../../../search/presentation/search_screen.dart';
+import '../../../transit/presentation/transit_controller.dart';
 import '../../../transit/presentation/transit_stop_section.dart';
 import '../../../weather/weather.dart';
 import '../../data/osrm_routing_repository.dart';
@@ -382,6 +383,47 @@ class _SelectionCard extends ConsumerWidget {
     final destinationColor = theme.brightness == Brightness.dark
         ? NaviaColors.destinationDark
         : NaviaColors.destination;
+
+    // With a line on the map, a stop's card makes room for it.
+    final lineShown = ref.watch(transitLineProvider.select((l) => l != null));
+    if (lineShown && isBusStopCategory(category)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          NaviaSpacing.lg,
+          NaviaSpacing.xs,
+          NaviaSpacing.lg,
+          NaviaSpacing.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    selection.label ?? AppStrings.selectedPoint,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: NaviaSpacing.sm),
+                NaviaTonalIconButton(
+                  icon: NaviaIcons.close,
+                  tooltip: AppStrings.close,
+                  onPressed: onClose,
+                ),
+              ],
+            ),
+            TransitStopSection(
+              point: selection.point,
+              category: category,
+              compact: true,
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(

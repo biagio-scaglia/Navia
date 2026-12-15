@@ -38,6 +38,7 @@ class RouteTrip {
     required this.headsign,
     required this.times,
     required this.distances,
+    this.stops = const [],
   });
 
   final int service;
@@ -49,6 +50,10 @@ class RouteTrip {
 
   /// Meters along the shape at each stop.
   final List<int> distances;
+
+  /// The stops called at, by index; empty in timetables stored before they
+  /// were kept.
+  final List<int> stops;
 }
 
 /// The shapes and trips of one route.
@@ -58,6 +63,24 @@ class RouteSchedule {
 
   final List<List<GeoPoint>> shapes;
   final List<RouteTrip> trips;
+}
+
+/// One way of a line: where its buses go and the path most of them take.
+@immutable
+class LineDirection {
+  const LineDirection({
+    required this.headsign,
+    required this.shape,
+    required this.stops,
+  });
+
+  final String headsign;
+
+  /// Index of the path in [RouteSchedule.shapes].
+  final int shape;
+
+  /// The stops called at in order, by index.
+  final List<int> stops;
 }
 
 /// A bus where the timetable says it is now.
@@ -80,7 +103,7 @@ class TransitVehicle {
 abstract final class TransitSchedule {
   /// Departures from a stop between [now] and [now] + [window], at most
   /// [limit]. Trips of yesterday's service day that run past midnight are
-  /// included.
+  /// included, and those of the next two days when [window] reaches them.
   static List<Departure> departures(
     List<RawDeparture> raw, {
     required List<ServiceDays> services,
@@ -91,7 +114,7 @@ abstract final class TransitSchedule {
   }) {
     final result = <Departure>[];
     final end = now.add(window);
-    for (final dayOffset in const [-1, 0]) {
+    for (final dayOffset in const [-1, 0, 1, 2]) {
       final day = DateTime(now.year, now.month, now.day + dayOffset);
       for (final (seconds, route, headsign, service) in raw) {
         // DateTime arithmetic on the calendar day keeps daylight saving
@@ -133,6 +156,33 @@ abstract final class TransitSchedule {
       limit: 1,
     );
     return found.firstOrNull;
+  }
+
+  /// The ways [route] runs, one per headsign, each on its most used path.
+  /// Rarer variants of a path are left out, so that the map stays readable.
+  static List<LineDirection> directions(RouteSchedule route) {
+    final byHeadsign = <String, List<RouteTrip>>{};
+    for (final trip in route.trips) {
+      if (trip.shape < route.shapes.length) {
+        byHeadsign.putIfAbsent(trip.headsign, () => []).add(trip);
+      }
+    }
+    return [
+      for (final MapEntry(key: headsign, value: trips) in byHeadsign.entries)
+        _direction(headsign, trips),
+    ];
+  }
+
+  static LineDirection _direction(String headsign, List<RouteTrip> trips) {
+    final uses = <int, int>{};
+    for (final trip in trips) {
+      uses[trip.shape] = (uses[trip.shape] ?? 0) + 1;
+    }
+    final shape = uses.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    final trip = trips
+        .where((t) => t.shape == shape)
+        .reduce((a, b) => b.stops.length > a.stops.length ? b : a);
+    return LineDirection(headsign: headsign, shape: shape, stops: trip.stops);
   }
 
   /// Where the trips of [route] running at [now] are, interpolated between

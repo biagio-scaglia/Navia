@@ -219,16 +219,26 @@ abstract final class AppStrings {
   static const amtabDownloadShort = 'Scarica orari';
   static const nextBuses = 'PROSSIMI BUS';
   static const noBusSoon = 'Nessun bus nei prossimi 30 minuti.';
-  static String nextBusLater(String line, String time) =>
-      'Il prossimo: linea $line alle $time.';
+
+  /// [day] is null today, `domani` or a date such as `il 17/12`.
+  static String nextBusLater(String line, String time, {String? day}) =>
+      'Il prossimo: linea $line ${day == null ? '' : '$day '}alle $time.';
+  static const tomorrow = 'domani';
+  static String onDate(String date) => 'il $date';
+  static String amtabNotYet(String date) =>
+      'Gli orari AMTAB scaricati valgono dal $date.';
   static const noBusService = 'Nessuna corsa in programma.';
   static String inMinutes(int minutes) =>
       minutes <= 0 ? 'ora' : 'tra $minutes min';
   static const busLines = 'Linee: tocca per vederle sulla mappa';
   static String showLine(String line) => 'Mostra la linea $line';
-  static String lineShown(String line) =>
-      'Linea $line sulla mappa: i bus sono dove li mette l’orario.';
   static const hideLine = 'Nascondi linea';
+  static const swapLineDirection = 'Inverti direzione';
+  static String lineToward(String headsign) => 'Verso $headsign';
+  static String lineFrom(String stop) => 'da $stop';
+  static String nearestStop(String stop, String distance) =>
+      'Più vicina a te: $stop · $distance';
+  static const findNearestStop = 'Trova la fermata più vicina a me';
   static String busesRunning(int count) => switch (count) {
     0 => 'Nessun bus in servizio ora',
     1 => '1 bus in servizio',

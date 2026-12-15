@@ -118,8 +118,14 @@ class TransitInfo {
     required this.validUntil,
     required this.bytes,
     required this.stops,
+    this.format = currentFormat,
   });
 
+  /// Version of the stored files. Timetables in an older one are downloaded
+  /// again at the next refresh, whatever their age.
+  static const currentFormat = 2;
+
+  final int format;
   final DateTime downloaded;
 
   /// First and last day covered by the timetables.
@@ -133,7 +139,13 @@ class TransitInfo {
   bool expiredOn(DateTime now) =>
       DateTime(now.year, now.month, now.day).isAfter(validUntil);
 
+  /// Whether the timetables only start after the day of [now]: AMTAB can
+  /// replace a feed with one that begins some days later.
+  bool startsAfter(DateTime now) =>
+      DateTime(now.year, now.month, now.day).isBefore(validFrom);
+
   Map<String, Object> toJson() => {
+    'format': format,
     'downloaded': downloaded.toUtc().toIso8601String(),
     'validFrom': validFrom.toIso8601String().substring(0, 10),
     'validUntil': validUntil.toIso8601String().substring(0, 10),
@@ -155,7 +167,9 @@ class TransitInfo {
         stops is! int) {
       return null;
     }
+    final format = json['format'];
     return TransitInfo(
+      format: format is int ? format : 1,
       downloaded: downloaded,
       validFrom: from,
       validUntil: until,

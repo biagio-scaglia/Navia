@@ -129,6 +129,13 @@ appearances with bundled fonts and icons. Still to do:
 
 ### 0.11: Public transport
 
+- AMTAB lines in one direction at a time, with a swap button, arrows along
+  the path, every stop drawn in running order and the two ends marked and
+  named; the line opens on the direction serving the stop it was chosen
+  from, and its banner shows the stop closest to the user
+- With a line shown, the stop card shrinks to that line's next buses, and
+  the next bus is found also tomorrow or the day after, or when downloaded
+  timetables only start later
 - AMTAB done (see above); still open: AMTAB's license, to publish a
   smaller processed file, and real-time positions from AMTAB's GTFS-RT
   (`avl.amtab.it`, not verified yet)

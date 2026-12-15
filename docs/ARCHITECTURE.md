@@ -530,7 +530,8 @@ treats them as one thing:
 - **Source:** AMTAB's GTFS feed, downloaded by the phone from AMTAB (see
   [DATA_LICENSES.md](DATA_LICENSES.md) for why it is not republished).
   `TransitController` asks for consent before the first download, then
-  refreshes the feed once a day when the map opens (`refreshIfStale`); a
+  refreshes the feed once a day when the map opens (`refreshIfStale`), or
+  at once when the stored files are in an older `TransitInfo.format`; a
   failed refresh keeps the old timetables quietly.
 - **Import:** `ZipReader` reads the archive with `dart:io` (stored and
   deflated entries, size checks), and `GtfsImport` runs on an isolate
@@ -547,13 +548,20 @@ treats them as one thing:
 - **Map:** stops are `MapPlace`s keyed `stop:<i>`, drawn from zoom 15 in
   the visible area (`mapViewportProvider`) without 3D columns. A stop is
   matched to a selection within 40 m (`TransitData.stopNear`), so map
-  labels and OpenStreetMap stops open the same card. A shown line is a
-  `MapLine` in its color (a light color falls back to a readable blue).
+  labels and OpenStreetMap stops open the same card. A shown line is one
+  `MapLine` in its color (a light color falls back to a readable blue),
+  with arrows along it, for one direction at a time
+  (`TransitSchedule.directions`: one per headsign, on its most used path;
+  it opens on the direction serving the stop it came from, and the banner
+  swaps it). Its stops, stored per trip as `patterns` in the line's file,
+  are drawn at every zoom with the two ends marked and named. While a line is
+  shown, a stop's card shrinks to its next buses and one row of lines, and
+  the categories make room unless one is in use.
   The line does not depend on the selection: taps on the map, the line or
   another stop leave it shown, and only the close button of
-  `TransitLineBanner` (or of the stop card) hides it.
+  `TransitLineBanner` (or a line's badge in the stop card) hides it.
 - **Buses:** `TransitVehicles` recomputes every 3 seconds the trips of the
-  shown line that are running, interpolating time between stops into a
+  shown direction that are running, interpolating time between stops into a
   distance along the shape. Each bus is a `MapVehicle`: a 12 × 2.6 m
   footprint with a tapered front, extruded to 3.2 m (`fill-extrusion`) from
   zoom 15, and a dot below. MapLibre Native cannot load glTF models, so the

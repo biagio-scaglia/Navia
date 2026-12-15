@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/widgets/navia_icon.dart';
+import '../../map/domain/map_overlays.dart';
 import '../domain/poi_category.dart';
 import 'widgets/place_category_bar.dart';
 
@@ -66,6 +67,13 @@ abstract final class TransitMarker {
   static const color = Color(0xFF1864AB);
   static const imageId = 'navia-place-bus-stop';
 
+  /// First and last stop of the line on the map, and those in between.
+  static const lineStartImage = 'navia-place-line-start';
+  static const lineEndImage = 'navia-place-line-end';
+  static const lineStopImage = 'navia-place-line-stop';
+  static const lineStartColor = Color(0xFF2B8A3E);
+  static const lineEndColor = Color(0xFFE03131);
+
   /// The line's own color, or [color] when it is missing or too light to
   /// read on the map (AMTAB's line 01 is white).
   static Color lineColor(int? rgb) {
@@ -93,6 +101,16 @@ abstract final class PlaceMarkerImages {
       TransitMarker.color,
       NaviaIcons.bus,
     );
+    images[TransitMarker.lineStartImage] = await _marker(
+      TransitMarker.lineStartColor,
+      NaviaIcons.origin,
+    );
+    images[TransitMarker.lineEndImage] = await _marker(
+      TransitMarker.lineEndColor,
+      NaviaIcons.destination,
+    );
+    images[TransitMarker.lineStopImage] = await _lineStop();
+    images[MapLine.arrowImageId] = await _lineArrow();
     for (final folderColor in <int?>[
       null,
       for (var i = 0; i < FavoriteMarker.folderColors.length; i++) i,
@@ -138,7 +156,45 @@ abstract final class PlaceMarkerImages {
       ..restore()
       ..restore();
     icon.picture.dispose();
+    return _png(recorder);
+  }
 
+  static const _lineInk = Color(0xFF1F2933);
+
+  /// A small white dot with a dark ring, in the same canvas as the markers
+  /// so that the map scales it with them.
+  static Future<Uint8List> _lineStop() {
+    final recorder = ui.PictureRecorder();
+    const center = Offset(size / 2, size / 2);
+    Canvas(recorder)
+      ..drawCircle(center, 15, Paint()..color = _lineInk)
+      ..drawCircle(center, 10, Paint()..color = Colors.white);
+    return _png(recorder);
+  }
+
+  /// A white arrowhead with a dark edge, pointing along the line.
+  static Future<Uint8List> _lineArrow() {
+    final recorder = ui.PictureRecorder();
+    final head = Path()
+      ..moveTo(30, 26)
+      ..lineTo(66, 48)
+      ..lineTo(30, 70)
+      ..lineTo(38, 48)
+      ..close();
+    Canvas(recorder)
+      ..drawPath(
+        head,
+        Paint()
+          ..color = _lineInk
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 8
+          ..strokeJoin = StrokeJoin.round,
+      )
+      ..drawPath(head, Paint()..color = Colors.white);
+    return _png(recorder);
+  }
+
+  static Future<Uint8List> _png(ui.PictureRecorder recorder) async {
     final image = await recorder.endRecording().toImage(
       size.toInt(),
       size.toInt(),
