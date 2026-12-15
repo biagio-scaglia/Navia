@@ -6,7 +6,11 @@ has the same format the app writes when it joins the Ministry files itself:
 
     {"version": 1, "extracted": "YYYY-MM-DD", "source": ..., "license": ...,
      "stations": [[id, lat, lon, brand, name, address, town,
-                   [[fuel, price, self, "YYYY-MM-DDTHH:MM"], ...]], ...]}
+                   [[fuel, price, self, "YYYY-MM-DDTHH:MM"], ...],
+                   province], ...]}
+
+The province ("BA") comes last, so that readers of the first eight fields
+are not affected; it is empty when unknown.
 
 Sources, in order:
 
@@ -68,6 +72,18 @@ def plausible(lat, lon, price):
 
 def clean(value):
     return re.sub(' +', ' ', (value or '').strip())
+
+
+def province_code(value):
+    """"BA" from a province column; empty when it is not two letters."""
+    value = clean(value).upper()
+    return value if re.fullmatch('[A-Z]{2}', value) else ''
+
+
+def address_province(address):
+    """"BA" from an API address such as "Via Napoli 2 - BARI BA"."""
+    match = re.search(r' - (?!.* - ).+? ([A-Z]{2})\s*$', address or '')
+    return match.group(1) if match else ''
 
 
 def ministry_time(value):
@@ -135,6 +151,7 @@ def from_csv():
             column(fields, 'Bandiera'), column(fields, 'Nome Impianto'),
             column(fields, 'Indirizzo'), column(fields, 'Comune'),
             entries,
+            province_code(column(fields, 'Provincia')),
         ])
     return extracted, stations
 
@@ -179,13 +196,16 @@ def from_api(previous):
             ]
             if not entries:
                 continue
+            address = clean(item.get('address')) or (known[5] if known else '')
             stations[station_id] = [
                 station_id, round(float(lat), 6), round(float(lon), 6),
                 clean(item.get('brand')) or (known[3] if known else ''),
                 clean(item.get('name')) or (known[4] if known else ''),
-                clean(item.get('address')) or (known[5] if known else ''),
+                address,
                 known[6] if known else '',
                 entries,
+                address_province(address)
+                or (known[8] if known and len(known) > 8 else ''),
             ]
         print(f'Region {region["id"]}: {len(answer.get("results") or [])} stations.',
               file=sys.stderr)

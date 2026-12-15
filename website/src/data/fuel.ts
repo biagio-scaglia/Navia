@@ -2,8 +2,9 @@
  * Prezzi dei carburanti per le pagine /carburanti/: lo stesso dataset che l'app scarica
  * (workflow "Fuel data", dai dati aperti MIMIT, IODL 2.0), letto una volta per build.
  *
- * Voce del dataset: [id, lat, lon, marchio, nome, indirizzo, comune, [[carburante, prezzo, self, "YYYY-MM-DDTHH:MM"], ...]]
- * L'indirizzo finisce con " - COMUNE PR": comune e provincia vengono da lì.
+ * Voce del dataset: [id, lat, lon, marchio, nome, indirizzo, comune, [[carburante, prezzo, self, "YYYY-MM-DDTHH:MM"], ...], provincia]
+ * La provincia ("BA") c'è nei dataset costruiti dai file del Ministero; in quelli più vecchi, presi
+ * dall'API, l'indirizzo finisce con " - COMUNE PR" e comune e provincia vengono da lì.
  * Il nome del gestore non viene mostrato: spesso è il nome di una persona.
  */
 import { gunzipSync } from 'node:zlib'
@@ -138,7 +139,19 @@ const cheapestOf = (stations: Station[], key: FuelKey, n: number): Entry[] =>
     .sort((a, b) => a.price - b.price || b.at.localeCompare(a.at))
     .slice(0, n)
 
-type RawStation = [number, number, number, string, string, string, string, [string, number, boolean, string][]]
+type RawStation = [number, number, number, string, string, string, string, [string, number, boolean, string][], string?]
+
+/** Via, comune e provincia: dai campi del dataset se ci sono, altrimenti dall'indirizzo. */
+const placeOf = (address: string, town: string, prov: string | undefined) => {
+  if (prov && /^[A-Z]{2}$/.test(prov)) {
+    const street = address
+      .replace(/\s+-\s*\d{5}\s*$/, '')
+      .replace(/\s*\d{5}\s*$/, '')
+      .replace(/[\s,]+S\.?\s?N\.?\s?(C\.?)?$/i, '')
+    return { street: titleCase(street), town: titleCase(town), prov }
+  }
+  return parseAddress(address)
+}
 
 function buildReport(raw: { extracted: string; source?: string; stations: RawStation[] }): FuelReport {
   const extracted = raw.extracted
@@ -148,8 +161,8 @@ function buildReport(raw: { extracted: string; source?: string; stations: RawSta
 
   // Prezzi recenti per voce; per GPL e metano conta il migliore tra self e servito
   type Candidate = { key: FuelKey; price: number; at: string }
-  const parsed = raw.stations.flatMap(([id, lat, lon, brand, , address, , prices]) => {
-    const place = parseAddress(address)
+  const parsed = raw.stations.flatMap(([id, lat, lon, brand, , address, town, prices, prov]) => {
+    const place = placeOf(address, town, prov)
     if (!place || !provinceByCode.has(place.prov)) return []
     const candidates: Candidate[] = []
     for (const [fuel, price, self, at] of prices) {
@@ -234,7 +247,11 @@ export const getFuelReport = () =>
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       let body = Buffer.from(await res.arrayBuffer())
       if (body[0] === 0x1f && body[1] === 0x8b) body = gunzipSync(body)
-      return buildReport(JSON.parse(body.toString('utf8')))
+      const report = buildReport(JSON.parse(body.toString('utf8')))
+      // Le pagine danno per scontate le medie nazionali: senza, il formato del dataset è cambiato.
+      const missing = headline.filter(({ key }) => !report.national.stats[key])
+      if (missing.length) throw new Error(`nessuna media per ${missing.map((f) => f.label).join(', ')}`)
+      return report
     } catch (error) {
       if (process.env.CI) throw new Error(`Prezzi dei carburanti non disponibili: ${error}`)
       console.warn(`[carburanti] dati non disponibili, pagine saltate: ${error}`)
