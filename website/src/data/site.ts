@@ -59,6 +59,8 @@ export const author = {
   email: 'biagio.scaglia01@gmail.com',
   github: 'https://github.com/biagio-scaglia',
   linkedin: 'https://www.linkedin.com/in/biagio-scaglia/',
+  fiverr: 'https://www.fiverr.com/biagio_scaglia',
+  paypal: 'https://paypal.me/BiagioScaglia',
   blog: 'https://biagiocyberspace.it/',
   portfolio: 'https://biagio-scaglia.github.io/',
   skills: [
